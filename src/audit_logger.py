@@ -8,7 +8,7 @@ Review all logged fields, access, and retention before using real data.
 Expected Airtable table columns:
     - Action (Single line text)
     - Actor (Single line text)
-    - Details (Long text — JSON string)
+    - Details (Long text - JSON string)
     - Timestamp (Date/time)
     - Level (Single select: INFO, WARNING, ERROR)
 """
@@ -66,7 +66,7 @@ class AuditLogger:
             action: What happened (e.g. ``"lead_created"``, ``"record_deleted"``).
             actor: Who or what performed the action (e.g. ``"n8n-workflow-42"``).
             details: Optional dict of additional context. Example patterns are applied when masking is enabled; review output.
-            level: Log level — INFO, WARNING, or ERROR.
+            level: Log level - INFO, WARNING, or ERROR.
 
         Returns:
             The created Airtable record.
@@ -116,7 +116,7 @@ class AuditLogger:
     def mask_pii(self, data: Any) -> Any:
         """Mask PII in a data structure.
 
-        Applies example email, phone and dashed-SSN string patterns. Not a complete sensitive-data filter. Returns a new object —
+        Applies example email, phone and dashed-SSN string patterns. Not a complete sensitive-data filter. Returns a new object -
         does not mutate the original.
 
         Args:

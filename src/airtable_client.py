@@ -77,7 +77,7 @@ def mask_ssn(ssn: str) -> str:
 def mask_pii(data: Any) -> Any:
     """Recursively mask PII (emails, phones, SSNs) in a data structure.
 
-    Works on strings, dicts, and lists. Returns a new object — does not
+    Works on strings, dicts, and lists. Returns a new object - does not
     mutate the original.
     """
     if isinstance(data, str):
@@ -203,7 +203,7 @@ class AirtableClient:
             if resp.status_code == 200:
                 return resp.json()
 
-            # Rate limited — Airtable asks us to wait 30s, but we back off
+            # Rate limited - Airtable asks us to wait 30s, but we back off
             if resp.status_code == 429:
                 retry_after = float(resp.headers.get("Retry-After", 30))
                 wait = max(retry_after, _BACKOFF_BASE * (2 ** attempt))
@@ -222,7 +222,7 @@ class AirtableClient:
                     response_body=resp.json() if resp.text else None,
                 )
 
-            # Server errors — retry
+            # Server errors - retry
             if resp.status_code in (500, 502, 503, 504):
                 logger.warning(
                     "Server error %d on attempt %d/%d",
@@ -234,7 +234,7 @@ class AirtableClient:
                     time.sleep(_BACKOFF_BASE * (2 ** attempt))
                     continue
 
-            # Client errors — don't retry
+            # Client errors - don't retry
             body = resp.json() if resp.text else {}
             if resp.status_code == 404:
                 raise AirtableNotFoundError(

@@ -1,4 +1,4 @@
-"""Airtable Automation Toolkit — Python scripts for automating Airtable operations."""
+"""Airtable Automation Toolkit - Python scripts for automating Airtable operations."""
 
 from src.airtable_client import AirtableClient
 from src.dead_letter_queue import DeadLetterQueue

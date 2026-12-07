@@ -1,4 +1,4 @@
-"""Unit tests for StagingSync — checksum upsert, conflict detection, and sync cycle."""
+"""Unit tests for StagingSync - checksum upsert, conflict detection, and sync cycle."""
 
 from unittest.mock import patch
 
@@ -76,7 +76,7 @@ class TestPushToStaging:
 
         result = sync.push_to_staging([{"external_id": "LM-1", "name": "Case Alpha"}])
 
-        # Unchanged — no create or update, existing record returned
+        # Unchanged - no create or update, existing record returned
         assert result[0]["id"] == "recOLD"
         sync._mock_client.create_record.assert_not_called()
         sync._mock_client.update_record.assert_not_called()

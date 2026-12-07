@@ -33,7 +33,7 @@ def test_batch_create_returns_all_records():
 def test_batch_create_respects_default_chunk_size():
     # Default chunk size is 10 (Airtable's batch limit); 25 records -> 3 chunks.
     # The helper still issues one create_record call per record, but iterates
-    # in chunks — verify all records flow through regardless of chunk boundary.
+    # in chunks - verify all records flow through regardless of chunk boundary.
     client = _make_client()
     records = [{"n": i} for i in range(25)]
     results = batch_create(client, "T", records, chunk_size=10)

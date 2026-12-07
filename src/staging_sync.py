@@ -1,17 +1,17 @@
 """
 Bidirectional sync between Airtable staging tables and external APIs.
 
-Uses Airtable as a visible buffer — records land in staging, get validated,
+Uses Airtable as a visible buffer - records land in staging, get validated,
 then push to destination systems. Supports conflict detection and idempotent
 upserts via an ``external_id`` field.
 
 Expected Airtable table columns:
-    - external_id (Single line text — unique identifier from source system)
-    - data (Long text — JSON string of the full record)
+    - external_id (Single line text - unique identifier from source system)
+    - data (Long text - JSON string of the full record)
     - sync_status (Single select: pending, synced, conflict, error)
     - last_synced (Date/time)
-    - source (Single line text — origin system name)
-    - checksum (Single line text — hash for conflict detection)
+    - source (Single line text - origin system name)
+    - checksum (Single line text - hash for conflict detection)
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ class StagingSync:
     """Bidirectional sync engine using Airtable as a staging buffer.
 
     Records are identified by ``external_id``. Push operations are
-    idempotent — if a record with the same external_id exists, it gets
+    idempotent - if a record with the same external_id exists, it gets
     updated instead of duplicated.
 
     Args:
@@ -113,12 +113,12 @@ class StagingSync:
                 existing_checksum = existing_record.get("fields", {}).get("checksum", "")
 
                 if existing_checksum == checksum:
-                    # Data unchanged — skip update
+                    # Data unchanged - skip update
                     logger.debug("Skipping unchanged record: external_id=%s", external_id)
                     results.append(existing_record)
                     continue
 
-                # Data changed — update
+                # Data changed - update
                 updated = self._client.update_record(
                     self._table, existing_record["id"], fields
                 )

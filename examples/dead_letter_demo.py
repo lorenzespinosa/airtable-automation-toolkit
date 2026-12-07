@@ -96,7 +96,7 @@ def main():
     for item in all_items:
         fields = item.get("fields", {})
         print(
-            f"   [{fields.get('Status'):12s}] {fields.get('Source')} — "
+            f"   [{fields.get('Status'):12s}] {fields.get('Source')} - "
             f"retries: {fields.get('RetryCount', 0)}"
         )
 

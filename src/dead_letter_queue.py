@@ -7,7 +7,7 @@ so they can be inspected in the Airtable UI and retried programmatically.
 Expected Airtable table columns:
     - Source (Single line text)
     - Error (Long text)
-    - Payload (Long text — JSON string)
+    - Payload (Long text - JSON string)
     - Status (Single select: Pending, Processing, Retried, Resolved)
     - Timestamp (Date/time)
     - RetryCount (Number)

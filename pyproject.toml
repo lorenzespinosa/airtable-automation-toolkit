@@ -34,7 +34,7 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/lorenzespinosa/airtable-automation-toolkit"
 Repository = "https://github.com/lorenzespinosa/airtable-automation-toolkit"
-Author = "https://lorenzespinosa.github.io"
+Author = "https://lorenzespinosa.com"
 
 [tool.setuptools]
 packages = ["src"]

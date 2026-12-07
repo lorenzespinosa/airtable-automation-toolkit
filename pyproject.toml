@@ -9,7 +9,7 @@ description = "Python toolkit for Airtable automation: staging buffer, dead-lett
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
-authors = [{ name = "Lorenz Espinosa", email = "renzespinosa13@gmail.com" }]
+authors = [{ name = "Lorenz Espinosa" }]
 keywords = ["airtable", "automation", "staging", "dead-letter-queue", "audit-log", "masking-example", "sync"]
 classifiers = [
     "Development Status :: 4 - Beta",

@@ -4,13 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `list_records(max_records=...)` now caps the result on the last page too. Before, the cap was only checked when another page followed.
+
+### Added
+- Contract test suite (`tests/test_contracts.py`): docs, examples, imports and a scan for hard-coded credentials.
+- Tests for the `max_records` cap and a faster failing single page listing test.
+
 ### Changed
 - Clarified example masking and sample output; retired unverified client outcomes and neutralized vendor/case-specific examples while retaining legacy filenames.
 
 ### Added
-- `pyproject.toml` with project metadata and a `dev` extra — the package is now `pip install -e ".[dev]"` installable
+- `pyproject.toml` with project metadata and a `dev` extra - the package is now `pip install -e ".[dev]"` installable
 - GitHub Actions CI running the test suite on Python 3.11 and 3.12
-- Unit tests for `StagingSync` (checksum upsert, conflict detection, full sync cycle) and `batch_ops` — total coverage now 87%
+- Unit tests for `StagingSync` (checksum upsert, conflict detection, full sync cycle) and `batch_ops` - total coverage now 87%
 
 ### Fixed
 - README: removed a non-existent "enable caching" performance tip and expanded the API reference to match the actual public methods

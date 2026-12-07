@@ -1,230 +1,174 @@
-# Airtable Automation Toolkit
+# airtable-automation-toolkit
 
-A Python toolkit with examples of Airtable staging, error queues, and syncing records between systems.
+Example Python code for using Airtable as a visible holding area between systems: a staging table, a dead-letter queue for failed work, and an audit log. Review and test it against your own Airtable base before use.
 
-The examples use Airtable as a staging area between connected services. Check the code, access rules and error behavior against your own environment before use.
+## Who it is for
 
-## Use Cases
+Developers and operations staff who already move data between tools (forms, CRMs, n8n webhooks) and want failed or pending records in a table that people can read, filter and fix by hand.
 
-- **Staging between systems** — Hold records for review between connected APIs
-- **Dead-letter queue** — Capture failed webhook payloads and API errors for manual review and retry
-- **Audit logging** — Record example events for review; decide which fields need masking in your environment
-- **Bidirectional data sync** — Push/pull records between Airtable and external APIs with conflict detection
+## What is implemented and what is not
 
-## Architecture
+Implemented and covered by offline unit tests (the Airtable API is mocked):
 
-```mermaid
-graph LR
-    subgraph Sources
-        A[Source API A]
-        B[Source API B]
-        C[Webhooks / n8n]
-    end
+- `AirtableClient`: list with pagination, get, create, update, delete, batch create/update/delete (10 per request), retry with backoff on 429/5xx and connection errors, a simple request throttle (5 per second by default).
+- `DeadLetterQueue`: enqueue a failed payload, list pending items, mark processing, retried or resolved, read the stored payload.
+- `AuditLogger`: write and query log rows. Selected email, phone and dashed SSN patterns are masked before writing.
+- `StagingSync`: idempotent push by `external_id` with a checksum to skip unchanged rows, pull, conflict check, and a simple source to destination cycle.
 
-    subgraph Airtable Buffer
-        D[Staging Table]
-        E[Dead Letter Queue]
-        F[Audit Log]
-    end
+Not implemented, add before real use:
 
-    subgraph Destinations
-        G[Destination API A]
-        H[Destination API B]
-        I[External APIs]
-    end
+- **Formula escaping.** Filter formulas are built by putting values straight into strings (for example `{external_id}='...'`). A value that contains a single quote breaks the filter. Validate or escape values that come from outside.
+- **Real locking.** `DeadLetterQueue.dequeue()` reads the oldest pending row and then marks it `Processing`. Two workers can pick the same row. Run one worker, or add your own locking.
+- **Retry execution.** `retry()` only sets `Status` to `Retried` and adds 1 to `RetryCount`. It does not re-run the failed work. Your own worker must do that.
+- **Complete PII removal.** Masking covers a few common patterns only. It is not a privacy guarantee. Decide what may be logged at all.
+- **Tests against a live base.** No test talks to Airtable. The scripts in `examples/` need a real base with the tables and columns listed in each module docstring.
+- `batch_ops.batch_create()` sends one request per record. Use `AirtableClient.create_records()` for real batching.
 
-    A -->|push| D
-    B -->|push| D
-    C -->|push| D
-    D -->|pull| G
-    D -->|pull| H
-    D -->|pull| I
+## Prerequisites
 
-    C -.->|on failure| E
-    D -.->|on error| E
-    E -.->|retry| D
+- Python 3.11 or newer
+- For the examples only: an Airtable base and a personal access token with access to it
 
-    A -.->|log| F
-    D -.->|log| F
-    G -.->|log| F
-```
+## Quick start
 
-**Why Airtable as a buffer?**
-- Human-readable: ops team can inspect and fix records without code
-- Queryable: filter, sort, group by status — built-in UI
-- Auditable: every record has a created/modified timestamp
-- Review the current Airtable plan and limits against your expected workload
-- API-first: clean REST API with 5 req/sec rate limit
-
-## Installation
+These steps were run in a clean virtual environment and need no Airtable account:
 
 ```bash
 git clone https://github.com/lorenzespinosa/airtable-automation-toolkit.git
 cd airtable-automation-toolkit
-
-# Either install runtime deps directly...
-pip install -r requirements.txt
-
-# ...or install the package (and dev/test extras) from pyproject.toml
+python3 -m venv .venv
+. .venv/bin/activate
 pip install -e ".[dev]"
-
-cp .env.example .env
-# Edit .env with your Airtable API key and base ID
+python -m pytest
 ```
 
-> Requires Python 3.11+.
+Expected result: `137 passed`.
 
-## Quick Start
+To try an example against your own base:
+
+```bash
+cp .env.example .env   # then put your own token and base ID in .env
+python -m examples.dead_letter_demo
+```
+
+The examples write records to the base you point them at, so use a test base. Each module docstring lists the columns its table needs.
+
+## Usage
 
 ```python
 from src.airtable_client import AirtableClient
 
-client = AirtableClient(
-    base_id="appXXXXXXXXXX",
-    api_key="patXXXXXXXXXX"
-)
+client = AirtableClient(base_id="appXXXXXXXXXX", api_key="patXXXXXXXXXX")
 
-# Create a record
-record = client.create_record("Leads", {
-    "Name": "Jane Doe",
-    "Email": "jane@example.com",
-    "Source": "Website Intake",
-    "Status": "New"
-})
-
-# List records with a filter
+record = client.create_record("Leads", {"Name": "Example Person", "Status": "New"})
 pending = client.list_records("Leads", filter_formula="{Status}='New'")
-
-# Update a record
 client.update_record("Leads", record["id"], {"Status": "Contacted"})
 ```
 
-### Dead Letter Queue
+### Dead-letter queue
 
 ```python
 from src.dead_letter_queue import DeadLetterQueue
 
 dlq = DeadLetterQueue(base_id="appXXX", api_key="patXXX", table_name="DLQ")
-
-# Enqueue a failed operation
-dlq.enqueue(
-    source="n8n-intake-webhook",
-    error="ConnectionError: Source API timeout",
-    payload={"lead_id": 12345, "name": "Example Person"}
-)
-
-# List pending items for review
+dlq.enqueue(source="intake-webhook", error="Timeout", payload={"lead_id": 12345})
 pending = dlq.list_pending()
-
-# Retry a failed item
-dlq.retry(record_id="recXXX")
+dlq.resolve(record_id="recXXX")
 ```
 
-### Audit Logger
+### Audit logger
 
 ```python
 from src.audit_logger import AuditLogger
 
-logger = AuditLogger(base_id="appXXX", api_key="patXXX")
-
-# Example masking covers selected email, phone and dashed SSN patterns; review all logged fields
-logger.log(
+audit = AuditLogger(base_id="appXXX", api_key="patXXX")
+audit.log(
     action="lead_created",
-    actor="n8n-intake-workflow",
-    details={"email": "jane@example.com", "phone": "+14075551234", "ssn": "123-45-6789"}
+    actor="intake-workflow",
+    details={"email": "jane@example.com", "phone": "+15555550123", "ssn": "123-45-6789"},
 )
-# Stored as: {"email": "j***@example.com", "phone": "+140***1234", "ssn": "***-**-6789"}
+# Details stored as: {"email": "j***@example.com", "phone": "+155***0123", "ssn": "***-**-6789"}
 ```
 
-### Staging Sync
+### Staging sync
 
 ```python
 from src.staging_sync import StagingSync
 
 sync = StagingSync(base_id="appXXX", api_key="patXXX", table_name="Staging")
-
-# Push records to staging
 sync.push_to_staging([
     {"external_id": "SRC-001", "name": "Record Alpha", "status": "open"},
     {"external_id": "SRC-002", "name": "Record Beta", "status": "closed"},
 ])
-
-# Pull records matching a filter
 open_cases = sync.pull_from_staging(filter_formula="{status}='open'")
 ```
 
-## API Reference
+## API reference
 
 ### `AirtableClient(base_id, api_key)`
 
 | Method | Description |
 |---|---|
-| `list_records(table, filter_formula=None, max_records=None, sort=None)` | List records with optional filter, pagination handled automatically |
-| `get_record(table, record_id)` | Get a single record by ID |
-| `create_record(table, fields)` | Create a record, returns the created record |
-| `update_record(table, record_id, fields)` | Partial update (PATCH) a record |
-| `delete_record(table, record_id)` | Delete a record by ID |
-| `create_records(table, records)` | Batch create (10 per request) |
-| `update_records(table, records)` | Batch update (each item needs `id` + `fields`) |
-| `delete_records(table, record_ids)` | Batch delete (10 per request) |
-| `mask_pii(data)` | Mask emails, phones, and SSNs for safe logging |
+| `list_records(table, filter_formula=None, max_records=None, sort=None)` | List records, pagination handled |
+| `get_record(table, record_id)` | Get one record |
+| `create_record(table, fields)` | Create one record |
+| `update_record(table, record_id, fields)` | Partial update (PATCH) |
+| `delete_record(table, record_id)` | Delete one record |
+| `create_records(table, records)` | Batch create, 10 per request |
+| `update_records(table, records)` | Batch update, each item needs `id` and `fields` |
+| `delete_records(table, record_ids)` | Batch delete, 10 per request |
 
 ### `DeadLetterQueue(base_id, api_key, table_name="DeadLetterQueue")`
 
 | Method | Description |
 |---|---|
-| `enqueue(source, error, payload)` | Add a failed item to the queue |
-| `dequeue()` | Get and lock the oldest pending item |
-| `retry(record_id)` | Mark an item for retry (increments `RetryCount`) |
-| `resolve(record_id)` | Mark an item as resolved |
-| `list_pending(limit=100)` | List all pending items |
-| `list_all(status=None, limit=100)` | List items, optionally filtered by status |
-| `get_payload(record_id)` | Retrieve and parse the stored JSON payload |
+| `enqueue(source, error, payload)` | Add a failed item |
+| `dequeue()` | Read the oldest pending item and mark it `Processing` (not atomic) |
+| `retry(record_id)` | Set `Status` to `Retried` and add 1 to `RetryCount` |
+| `resolve(record_id)` | Mark an item resolved |
+| `list_pending(limit=100)` | List pending items |
+| `list_all(status=None, limit=100)` | List items, optional status filter |
+| `get_payload(record_id)` | Read and parse the stored JSON payload |
 
 ### `AuditLogger(base_id, api_key, table_name="AuditLog")`
 
 | Method | Description |
 |---|---|
-| `log(action, actor, details=None, level="INFO")` | Write an audit log entry (PII auto-masked) |
-| `log_error(action, actor, error, details=None)` | Write an ERROR-level entry |
-| `query_logs(action=None, actor=None, level=None, limit=100)` | Query log records with filters |
-| `mask_pii(data)` | Mask PII in a dict (emails, phones, SSNs) |
+| `log(action, actor, details=None, level="INFO")` | Write a log row, details masked |
+| `log_error(action, actor, error, details=None)` | Write an ERROR row |
+| `query_logs(action=None, actor=None, level=None, limit=100)` | Query log rows |
+| `mask_pii(data)` | Mask selected patterns in a dict |
 
 ### `StagingSync(base_id, api_key, table_name="Staging")`
 
 | Method | Description |
 |---|---|
-| `push_to_staging(records, source="api")` | Idempotent upsert into staging (checksum-based) |
-| `pull_from_staging(filter_formula=None, status=None)` | Pull records from staging (data deserialized) |
-| `detect_conflicts(records)` | Find records changed in both source and staging |
-| `mark_synced(record_id)` / `mark_error(record_id, error)` | Update a staging record's status |
-| `sync(source_callable, dest_callable, source_name="source")` | Full source → stage → destination cycle |
+| `push_to_staging(records, source="api")` | Upsert by `external_id`, skip unchanged rows |
+| `pull_from_staging(filter_formula=None, status=None)` | Pull rows, JSON data decoded |
+| `detect_conflicts(records)` | Find rows changed on both sides |
+| `mark_synced(record_id)` / `mark_error(record_id, error)` | Set a row's status |
+| `sync(source_callable, dest_callable, source_name="source")` | Source to staging to destination cycle |
 
-## Running Tests
+## Safe use
+
+- Only store personal data you are allowed to store, and only for as long as you need it. Check who can see the base.
+- Keep tokens in `.env` or a secret store. `.env` is ignored by git. Give the token access to one base only.
+- Have a person review records in the dead-letter queue before they are retried or deleted.
+- Airtable errors raise exceptions (`AirtableError` and its subclasses). Catch them in your own code and send the failed item to the dead-letter queue instead of dropping it.
+- Airtable rate limits and plan limits change. Check them for your workload.
+
+## Running tests
 
 ```bash
-pip install -e ".[dev]"
-pytest tests/ -v --cov=src --cov-report=term-missing
+python -m pytest
 ```
 
-71 unit tests run fully offline (the Airtable API is mocked). CI runs the suite on Python 3.11 and 3.12 via GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+`tests/` holds unit tests for each module (Airtable mocked) and a contract suite that checks docs, examples and the absence of hard-coded credentials. CI runs the same suite on every push and pull request.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
+MIT, see [LICENSE](LICENSE).
 
-## Performance Tips
+## Need this built and supported?
 
-- Use `AirtableClient.create_records()` / `update_records()` / `delete_records()` for true batch API calls (10 records per request — Airtable's limit)
-- `batch_ops.batch_create()` iterates in chunks of 10 for simple bulk inserts
-- Use `StagingSync` with checksums to skip writes for unchanged records
-- The client throttles to 5 req/sec by default; tune `rate_limit_interval` if your plan allows more
-
----
-
-<!-- hire-cta -->
-## About Lorenz
-
-I'm Lorenz Espinosa, an IT systems and automation consultant. This repository is public example material, not a record of client systems or results.
-
-For a general inquiry, please leave out client names, records and confidential details: [Email](mailto:renzespinosa13@gmail.com) · [Portfolio](https://lorenzespinosa.com/) · [LinkedIn](https://www.linkedin.com/in/lorenz-leslie-espinosa/).
+I set up and support automations like this for teams. See [lorenzespinosa.com](https://lorenzespinosa.com/).

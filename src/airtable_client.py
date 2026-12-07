@@ -298,14 +298,14 @@ class AirtableClient:
             data = self._request("GET", url, params=params)
             all_records.extend(data.get("records", []))
 
+            if max_records and len(all_records) >= max_records:
+                all_records = all_records[:max_records]
+                break
+
             offset = data.get("offset")
             if not offset:
                 break
             params["offset"] = offset
-
-            if max_records and len(all_records) >= max_records:
-                all_records = all_records[:max_records]
-                break
 
         return all_records
 

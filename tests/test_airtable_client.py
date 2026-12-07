@@ -117,7 +117,8 @@ class TestListRecords:
                 {"id": "rec2", "fields": {"Name": "Bob"}},
             ]
         }
-        mock_request.return_value = mock_response
+        # side_effect list: a loop that ignores the missing offset fails fast
+        mock_request.side_effect = [mock_response]
 
         records = client.list_records("Leads")
         assert len(records) == 2
@@ -140,6 +141,25 @@ class TestListRecords:
 
         records = client.list_records("Leads")
         assert len(records) == 2
+
+    @patch("src.airtable_client.requests.Session.request")
+    def test_list_records_max_records_caps_result(self, mock_request, client):
+        page1 = MagicMock()
+        page1.status_code = 200
+        page1.json.return_value = {
+            "records": [{"id": "rec1", "fields": {}}, {"id": "rec2", "fields": {}}],
+            "offset": "page2token",
+        }
+        page2 = MagicMock()
+        page2.status_code = 200
+        page2.json.return_value = {
+            "records": [{"id": "rec3", "fields": {}}, {"id": "rec4", "fields": {}}],
+        }
+        mock_request.side_effect = [page1, page2]
+
+        records = client.list_records("Leads", max_records=3)
+        assert [r["id"] for r in records] == ["rec1", "rec2", "rec3"]
+        assert mock_request.call_args.kwargs["params"]["maxRecords"] == 3
 
     @patch("src.airtable_client.requests.Session.request")
     def test_list_records_with_filter(self, mock_request, client):

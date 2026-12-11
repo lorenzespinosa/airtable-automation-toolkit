@@ -1,6 +1,8 @@
 # airtable-automation-toolkit
 
-Example Python code for using Airtable as a visible holding area between systems: a staging table, a dead-letter queue for failed work, and an audit log. Review and test it against your own Airtable base before use.
+If a form submission fails on its way to another system, the person following up needs to know which record got stuck. These Python examples use Airtable to show pending work, failed records and a history of changes.
+
+Start with the [failed-record example](examples/dead_letter_demo.py). Marking a record for retry changes its status. A separate worker must run the task again. The tests use a mock Airtable API. Review the limits below before connecting a real base.
 
 ## Who it is for
 
@@ -169,6 +171,6 @@ python -m pytest
 
 MIT, see [LICENSE](LICENSE).
 
-## Need this built and supported?
+## Implementation and support
 
-I set up and support automations like this for teams. See [lorenzespinosa.com](https://lorenzespinosa.com/).
+[Discuss a similar workflow](https://lorenzespinosa.com/#final-h). Please leave out client names, matter details and confidential information.

@@ -183,6 +183,41 @@ class DeadLetterQueue:
             sort=[{"field": "Timestamp", "direction": "desc"}],
         )
 
+    def summary(self) -> Dict[str, Any]:
+        """Count all queue rows by status and sum retry counts across all states.
+
+        Read only Status and RetryCount across all pages. Missing or unexpected
+        statuses count as Unknown. Only nonnegative whole numbers contribute
+        to total_retries. No records are claimed or updated.
+        """
+        records = self._client.list_records(self._table, fields=["Status", "RetryCount"])
+        by_status = {
+            self.STATUS_PENDING: 0,
+            self.STATUS_PROCESSING: 0,
+            self.STATUS_RETRIED: 0,
+            self.STATUS_RESOLVED: 0,
+            "Unknown": 0,
+        }
+        total_retries = 0
+        for record in records:
+            fields = record.get("fields", {})
+            status = fields.get("Status")
+            if not isinstance(status, str) or status not in by_status:
+                status = "Unknown"
+            by_status[status] += 1
+
+            retries = fields.get("RetryCount")
+            if isinstance(retries, float) and retries.is_integer():
+                retries = int(retries)
+            if type(retries) is int and retries >= 0:
+                total_retries += retries
+
+        return {
+            "total": len(records),
+            "by_status": by_status,
+            "total_retries": total_retries,
+        }
+
     def get_payload(self, record_id: str) -> Any:
         """Retrieve and parse the JSON payload from a DLQ record.
 

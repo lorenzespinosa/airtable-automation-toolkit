@@ -1,7 +1,8 @@
 """Unit tests for DeadLetterQueue."""
 
 import json
-from unittest.mock import MagicMock, patch
+from copy import deepcopy
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -119,6 +120,86 @@ class TestListPending:
         # Verify correct filter was used
         call_args = dlq._mock_client.list_records.call_args
         assert "Pending" in call_args[1].get("filter_formula", call_args[0][0] if call_args[0] else "")
+
+
+class TestSummary:
+    def test_counts_states_and_retries_without_exposing_or_changing_records(self, dlq):
+        records = [
+            {"id": "row1", "fields": {"Status": "Pending", "Payload": "not JSON"}},
+            {"fields": {"Status": "Processing", "Error": "timeout"}},
+            {"fields": {"Status": "Retried", "RetryCount": 3}},
+            {"fields": {"Status": "Resolved", "RetryCount": 2}},
+            {"fields": {"Status": "Pending", "RetryCount": 0}},
+        ]
+        original = deepcopy(records)
+        dlq._mock_client.list_records.return_value = records
+
+        assert dlq.summary() == {
+            "total": 5,
+            "by_status": {
+                "Pending": 2,
+                "Processing": 1,
+                "Retried": 1,
+                "Resolved": 1,
+                "Unknown": 0,
+            },
+            "total_retries": 5,
+        }
+        assert records == original
+        assert dlq._mock_client.method_calls == [
+            call.list_records("DLQ", fields=["Status", "RetryCount"])
+        ]
+
+    def test_empty_queue_has_zero_counts(self, dlq):
+        dlq._mock_client.list_records.return_value = []
+
+        assert dlq.summary() == {
+            "total": 0,
+            "by_status": {
+                "Pending": 0,
+                "Processing": 0,
+                "Retried": 0,
+                "Resolved": 0,
+                "Unknown": 0,
+            },
+            "total_retries": 0,
+        }
+
+    def test_counts_records_beyond_first_page(self):
+        queue = DeadLetterQueue(base_id="test", api_key="test")
+        first = MagicMock(status_code=200)
+        first.json.return_value = {
+            "records": [{"fields": {"Status": "Pending"}} for _ in range(100)],
+            "offset": "next",
+        }
+        second = MagicMock(status_code=200)
+        second.json.return_value = {
+            "records": [{"fields": {"Status": "Retried", "RetryCount": 4}}]
+        }
+        with patch("requests.Session.request", side_effect=[first, second]) as request:
+            result = queue.summary()
+
+        assert request.call_args.kwargs["params"]["offset"] == "next"
+        assert result["total"] == 101
+        assert result["by_status"]["Pending"] == 100
+        assert result["by_status"]["Retried"] == 1
+        assert result["total_retries"] == 4
+
+    def test_unexpected_status_and_invalid_counts_do_not_distort_totals(self, dlq):
+        dlq._mock_client.list_records.return_value = [
+            {"fields": {}},
+            {"fields": {"Status": "Custom", "RetryCount": 2.0}},
+            {"fields": {"Status": "", "RetryCount": None}},
+            {"fields": {"Status": "Pending", "RetryCount": -1}},
+            {"fields": {"Status": "Pending", "RetryCount": 1.5}},
+        ]
+
+        result = dlq.summary()
+
+        assert result["total"] == 5
+        assert result["by_status"]["Unknown"] == 3
+        assert result["by_status"]["Pending"] == 2
+        assert result["total_retries"] == 2
 
 
 class TestGetPayload:

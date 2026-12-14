@@ -2,7 +2,22 @@
 
 If a form submission fails on its way to another system, the person following up needs to know which record got stuck. These Python examples use Airtable to show pending work, failed records and a history of changes.
 
-Start with the [failed-record example](examples/dead_letter_demo.py). Marking a record for retry changes its status. A separate worker must run the task again. The tests use a mock Airtable API. Review the limits below before connecting a real base.
+## Which submissions need attention?
+
+From the repository root with [dependencies installed](#quick-start), run the [offline queue snapshot](examples/queue_snapshot.py). It calls `DeadLetterQueue.summary()` on synthetic records in memory. No Airtable account, `.env` file, network access or record changes are needed.
+
+```bash
+python -m examples.queue_snapshot
+```
+
+```text
+Form submissions: 6
+Review: 2 pending, 1 unknown status
+Processing: 1 | Retried: 1 | Resolved: 1
+Retry marks across all statuses: 3 (not confirmed runs)
+```
+
+**Next:** Check the two pending submissions against the destination before retrying to avoid duplicates. Investigate the blank status on the imported row. A retry mark does not mean the task ran. A separate worker must run it.
 
 ## Who it is for
 
@@ -23,13 +38,13 @@ Not implemented, add before real use:
 - **Real locking.** `DeadLetterQueue.dequeue()` reads the oldest pending row and then marks it `Processing`. Two workers can pick the same row. Run one worker, or add your own locking.
 - **Retry execution.** `retry()` only sets `Status` to `Retried` and adds 1 to `RetryCount`. It does not re-run the failed work. Your own worker must do that.
 - **Complete PII removal.** Masking covers a few common patterns only. It is not a privacy guarantee. Decide what may be logged at all.
-- **Tests against a live base.** No test talks to Airtable. The scripts in `examples/` need a real base with the tables and columns listed in each module docstring.
+- **Tests against a live base.** No test talks to Airtable. Only the live examples need a base with the tables and columns listed in their module docstrings.
 - `batch_ops.batch_create()` sends one request per record. Use `AirtableClient.create_records()` for real batching.
 
 ## Prerequisites
 
 - Python 3.11 or newer
-- For the examples only: an Airtable base and a personal access token with access to it
+- For live examples only: an Airtable base and a personal access token with access to it
 
 ## Quick start
 
@@ -44,16 +59,14 @@ pip install -e ".[dev]"
 python -m pytest
 ```
 
-Expected result: `137 passed`.
+All tests should pass offline.
 
-To try an example against your own base:
+To try the [live failed-record example](examples/dead_letter_demo.py), review the limits above and use a test base. Unlike the offline snapshot, this example writes records.
 
 ```bash
 cp .env.example .env   # then put your own token and base ID in .env
 python -m examples.dead_letter_demo
 ```
-
-The examples write records to the base you point them at, so use a test base. Each module docstring lists the columns its table needs.
 
 ## Usage
 
@@ -77,6 +90,16 @@ dlq.enqueue(source="intake-webhook", error="Timeout", payload={"lead_id": 12345}
 pending = dlq.list_pending()
 dlq.resolve(record_id="recXXX")
 ```
+
+To check the backlog without claiming a record, call `summary()` on your queue:
+
+```python
+counts = dlq.summary()
+print(f"Pending: {counts['by_status']['Pending']} of {counts['total']}")
+print(f"Retries marked across all states: {counts['total_retries']}")
+```
+
+This reads only `Status` and `RetryCount` across all pages. Missing or unrecognized statuses count as `Unknown`. Retry counts include resolved rows and ignore invalid values. These counts track retry marks, not executions.
 
 ### Audit logger
 
@@ -130,6 +153,7 @@ open_cases = sync.pull_from_staging(filter_formula="{status}='open'")
 | `resolve(record_id)` | Mark an item resolved |
 | `list_pending(limit=100)` | List pending items |
 | `list_all(status=None, limit=100)` | List items, optional status filter |
+| `summary()` | Return `total`, `by_status` and `total_retries` without fetching payloads or changing rows |
 | `get_payload(record_id)` | Read and parse the stored JSON payload |
 
 ### `AuditLogger(base_id, api_key, table_name="AuditLog")`
@@ -173,4 +197,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Implementation and support
 
-[Discuss a similar workflow](https://lorenzespinosa.com/#final-h). Please leave out client names, matter details and confidential information.
+[Discuss a similar workflow](https://lorenzespinosa.com/#contact). Please leave out client names, matter details and confidential information.

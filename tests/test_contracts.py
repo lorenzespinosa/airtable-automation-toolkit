@@ -14,8 +14,8 @@ What the suite checks:
   and key literal shapes, and secret named variables must not hold string
   literals, so secrets reach the code only through environment variables
   or explicit caller input
-- examples read their credentials from the environment and load the
-  environment file explicitly
+- live examples load credentials from the environment; the offline queue
+  snapshot requires neither credentials nor an environment file
 - .env.example lists the expected variables with placeholder values only
 - every module and file the README mentions exists in the repo
 - modules do no work at import time (no client construction, no network)
@@ -107,6 +107,7 @@ EXAMPLE_FILE_PARAMS = example_files() or [EXAMPLES_DIR / "MISSING-examples-dir.p
 
 SOURCE_PARAM_IDS = [f"src/{p.name}" for p in SOURCE_FILE_PARAMS]
 EXAMPLE_PARAM_IDS = [f"examples/{p.name}" for p in EXAMPLE_FILE_PARAMS]
+OFFLINE_SNAPSHOT = EXAMPLES_DIR / "queue_snapshot.py"
 
 
 def read_text(path: Path) -> str:
@@ -350,13 +351,16 @@ def test_env_example_values_are_placeholders(variable: str):
 
 
 # ---------------------------------------------------------------------------
-# Examples read configuration from the environment
+# Only live examples read configuration from the environment
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILE_PARAMS, ids=EXAMPLE_PARAM_IDS)
-def test_examples_read_credentials_from_environment_variables(path: Path):
+def test_example_credential_requirements(path: Path):
     text = read_text(path)
+    if path == OFFLINE_SNAPSHOT:
+        assert not re.search(r"os\.(getenv|environ)|AIRTABLE_API_KEY|AIRTABLE_BASE_ID", text)
+        return
     assert re.search(r"os\.(getenv|environ)", text), (
         f"{path.name} never reads an environment variable"
     )
@@ -367,8 +371,11 @@ def test_examples_read_credentials_from_environment_variables(path: Path):
 
 
 @pytest.mark.parametrize("path", EXAMPLE_FILE_PARAMS, ids=EXAMPLE_PARAM_IDS)
-def test_examples_load_the_environment_file(path: Path):
+def test_example_environment_file_requirements(path: Path):
     text = read_text(path)
+    if path == OFFLINE_SNAPSHOT:
+        assert "load_dotenv" not in text
+        return
     assert "load_dotenv" in text, (
         f"{path.name} does not call load_dotenv; environment setup is implicit"
     )
